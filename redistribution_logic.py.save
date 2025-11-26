@@ -1,0 +1,57 @@
+import streamlit as st
+import pandas as pd
+from redistribution_logic import process_plan_data, save_to_excel
+
+st.set_page_config(page_title="Перераспределение планов", page_icon="📊", layout="wide")
+
+st.title("📊 Приложение для перераспределения планов")
+st.markdown("---")
+
+# Загрузка файла
+uploaded_file = st.file_uploader("Загрузите шаблон Excel файла с планами", type=['xlsx'])
+
+if uploaded_file is not None:
+    try:
+        # Чтение данных
+        data = pd.read_excel(uploaded_file, sheet_name='Sheet1')
+        
+        # Проверка необходимых колонок
+        required_columns = ['counterparty_id', 'product', 'crm.tier', 'crm.subtier', 'Plan_in_mln', 
+                           'ecom потенциалы тотал', 'Динместа потенциалы среднее', 'Выполнение прогноз']
+        
+        missing_columns = [col for col in required_columns if col not in data.columns]
+        if missing_columns:
+            st.error(f"❌ В файле отсутствуют необходимые колонки: {missing_columns}")
+            st.stop()
+        
+        st.success(f"✅ Загружено {len(data)} строк данных")
+        
+        # Отображение первых строк данных
+        st.subheader("Предпросмотр данных:")
+        st.dataframe(data.head(10))
+        
+        # Кнопка для запуска перераспределения
+        if st.button("🚀 Запустить перераспределение", type="primary"):
+            with st.spinner("Выполняется перераспределение планов..."):
+                # Обработка данных
+                data_final = process_plan_data(data)
+                
+                # Сохранение в Excel
+                excel_file = save_to_excel(data_final)
+                
+                st.success("✅ Перераспределение завершено успешно!")
+                
+                # Статистика
+                n_increased = (data_final['Изменение_плана'] > 0.01).sum()
+                n_decreased = (data_final['Изменение_плана'] < -0.01).sum()
+                n_unchanged = (abs(data_final['Изменение_плана']) <= 0.01).sum()
+                
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Увеличение плана", n_increased)
+                 
+                # Скачивание файла
+                st.download_button(
+                    label="💾 Скачать результаты (Excel)",
+                    data=excel_file,
+                    file_name="результаты_перераспределения.xlsx",
+                    mime="application/vnd.openxml
